@@ -1350,14 +1350,16 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     public void updatePipAutoEnter() {
-        if (!prefConfig.enablePip || isOnExternalDisplay()) {
+        if (!prefConfig.enablePip || isOnExternalDisplay() || isFinishing() || isDestroyed()) {
             return;
         }
 
         boolean autoEnter = connected && suppressPipRefCount == 0;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            setPictureInPictureParams(getPictureInPictureParams(autoEnter));
+            try {
+                setPictureInPictureParams(getPictureInPictureParams(autoEnter));
+            } catch (IllegalArgumentException ignored) {}
         }
         else {
             autoEnterPip = autoEnter;
@@ -1914,7 +1916,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     private void setInputGrabState(boolean grab) {
         // Grab/ungrab the mouse cursor
-        if (grab) {
+        if (grab && !isFinishing() && !isDestroyed()) {
             inputCaptureProvider.enableCapture();
 
             // Enabling capture may hide the cursor again, so
@@ -3757,6 +3759,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
                 connected = true;
                 connecting = false;
+
+                // The activity state could have changed before our runnable was scheduled
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
                 updatePipAutoEnter();
 
                 // Hide the mouse cursor now after a short delay.
