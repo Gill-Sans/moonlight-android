@@ -515,6 +515,12 @@
             android:summary="@string/summary_checkbox_host_audio"
             android:title="@string/title_checkbox_host_audio"
             app:iconSpaceReserved="false" />
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="checkbox_prefer_manual_address_away"
+            android:summary="@string/summary_checkbox_prefer_manual_address_away"
+            android:title="@string/title_checkbox_prefer_manual_address_away"
+            app:iconSpaceReserved="false" />
     </PreferenceCategory>
 
     <PreferenceCategory
