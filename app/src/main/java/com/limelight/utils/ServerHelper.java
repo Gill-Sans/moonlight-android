@@ -103,6 +103,9 @@ public class ServerHelper {
         }
         if(gameIntent == null) gameIntent = new Intent(parent, Game.class);
         gameIntent.putExtra(Game.EXTRA_HOST, computer.activeAddress.address);
+        // Same away-from-LAN test as "Prefer manual address when away"
+        gameIntent.putExtra(Game.EXTRA_AWAY_FROM_HOME, computer.localAddress != null &&
+                !NetHelper.isOnLocalNetworkOf(parent, computer.localAddress.address));
         gameIntent.putExtra(Game.EXTRA_PORT, computer.activeAddress.port);
         gameIntent.putExtra(Game.EXTRA_HTTPS_PORT, computer.httpsPort);
         gameIntent.putExtra(Game.EXTRA_APP_NAME, app.getAppName());

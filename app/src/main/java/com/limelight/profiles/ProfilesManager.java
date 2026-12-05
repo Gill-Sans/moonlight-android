@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 
 public class ProfilesManager {
+    public static final String AWAY_PROFILE_PREF_STRING = "list_away_profile";
     private static final String PROFILES_DIR = "profiles";
     private static final String PROFILES_FILE = "profiles.json";
 
@@ -35,6 +36,9 @@ public class ProfilesManager {
     private final Map<UUID, SettingsProfile> profiles = new LinkedHashMap<>();
     private UUID activeProfileId;
     private final List<ProfileChangeListener> listeners = new ArrayList<>();
+    // Profile used for the running stream only (the "Away profile"); never saved, and it does
+    // not change the stored active profile.
+    private volatile UUID sessionProfileId;
     private Context appContext; // Application context for auto-save
 
     private ProfilesManager() {}
@@ -165,6 +169,50 @@ public class ProfilesManager {
         return activeProfileId == null ? null : profiles.get(activeProfileId);
     }
 
+    /**
+     * Pure decision for the Away profile: the profile to use for a stream, or null for normal
+     * behaviour (not away, none chosen, or the chosen profile no longer exists).
+     */
+    static SettingsProfile pickAwayProfile(boolean away, String awayProfileId, List<SettingsProfile> profiles) {
+        if (!away || awayProfileId == null || awayProfileId.isEmpty() || profiles == null) {
+            return null;
+        }
+        for (SettingsProfile profile : profiles) {
+            if (profile.getUuid().toString().equals(awayProfileId)) {
+                return profile;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Starts using the user's Away profile for this session if the device is away and one is set.
+     * Returns the profile in use, or null when nothing changed. Undo with clearSessionProfile().
+     */
+    public SettingsProfile applyAwayProfileForSession(Context context, boolean away) {
+        String id = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(AWAY_PROFILE_PREF_STRING, "");
+        SettingsProfile profile = pickAwayProfile(away, id, getProfiles());
+        sessionProfileId = profile == null ? null : profile.getUuid();
+        return profile;
+    }
+
+    public void clearSessionProfile() {
+        sessionProfileId = null;
+    }
+
+    // The profile whose options apply right now: the session's Away profile, else the active one
+    private SettingsProfile getEffective() {
+        UUID session = sessionProfileId;
+        if (session != null) {
+            SettingsProfile profile = profiles.get(session);
+            if (profile != null) {
+                return profile;
+            }
+        }
+        return getActive();
+    }
+
     @NonNull
     public String getActiveName() {
         SettingsProfile active = getActive();
@@ -195,11 +243,12 @@ public class ProfilesManager {
     }
 
     /**
-     * Returns a SharedPreferences that overlays the active profile's options on top of the real prefs.
+     * Returns a SharedPreferences that overlays the active profile's options (or the session's
+     * Away profile, while one is applied) on top of the real prefs.
      */
     public SharedPreferences getOverlayingSharedPreferences(Context context) {
         SharedPreferences base = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
-        SettingsProfile active = getActive();
+        SettingsProfile active = getEffective();
         if (active == null || active.getOptions() == null) {
             return base;
         }

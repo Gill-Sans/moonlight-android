@@ -40,6 +40,7 @@ import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.profiles.ProfilesManager;
+import com.limelight.profiles.SettingsProfile;
 import com.limelight.ui.ExternalControllerView;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamContainer;
@@ -256,6 +257,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     };
 
     public static final String EXTRA_HOST = "Host";
+    public static final String EXTRA_AWAY_FROM_HOME = "AwayFromHome";
     public static final String EXTRA_PORT = "Port";
     public static final String EXTRA_HTTPS_PORT = "HttpsPort";
     public static final String EXTRA_APP_NAME = "AppName";
@@ -273,6 +275,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     public static final String CLIPBOARD_IDENTIFIER = "ArtemisStreaming";
 
     private String appUUID;
+    private boolean awayProfileApplied;
     private String host;
     private int port;
     private int httpsPort;
@@ -376,6 +379,15 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         // We don't want a title bar
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        // Use the Away profile for this stream if we're away from the host's LAN
+        SettingsProfile awayProfile = ProfilesManager.getInstance()
+                .applyAwayProfileForSession(this, getIntent().getBooleanExtra(EXTRA_AWAY_FROM_HOME, false));
+        awayProfileApplied = awayProfile != null;
+        if (awayProfile != null) {
+            Toast.makeText(this, getString(R.string.toast_away_profile_used, awayProfile.getName()),
+                    Toast.LENGTH_SHORT).show();
+        }
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
@@ -1729,6 +1741,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     protected void onDestroy() {
         super.onDestroy();
 
+        if (awayProfileApplied) {
+            ProfilesManager.getInstance().clearSessionProfile();
+        }
         instance = null;
         timerHandler.removeCallbacksAndMessages(null);
         stopBackgroundPing();

@@ -298,6 +298,10 @@
     <string name="title_checkbox_prefer_manual_address_away">Prefer manual address when away from home</string>
     <string name="summary_checkbox_prefer_manual_address_away">When this device is not on the same network as the computer, try the manually added address (such as a Tailscale address) before the local one</string>
 
+    <string name="title_away_profile">Away profile</string>
+    <string name="away_profile_none">None</string>
+    <string name="toast_away_profile_used">Away from home: using profile %1$s</string>
+
     <string name="category_advanced_settings">Advanced Settings</string>
     <string name="title_unlock_fps">Unlock all possible frame rates</string>
     <string name="summary_unlock_fps">Streaming at 90 or 120 FPS may reduce latency on high-end devices but can cause lag or instability on devices that can\'t support it</string>

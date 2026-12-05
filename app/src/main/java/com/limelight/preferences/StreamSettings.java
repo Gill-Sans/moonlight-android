@@ -52,6 +52,8 @@ import com.limelight.PcView;
 import com.limelight.R;
 import com.limelight.binding.input.virtual_controller.keyboard.KeyBoardControllerConfigurationLoader;
 import com.limelight.binding.video.MediaCodecHelper;
+import com.limelight.profiles.ProfilesManager;
+import com.limelight.profiles.SettingsProfile;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.FileUriUtils;
 import com.limelight.utils.PerformanceDataTracker;
@@ -63,6 +65,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 public class StreamSettings extends AppCompatActivity {
@@ -332,9 +335,35 @@ public class StreamSettings extends AppCompatActivity {
             initializePreferences();
         }
 
+        // Away profile: "None" plus the existing profiles
+        private void populateAwayProfilePreference() {
+            ListPreference pref = findPreference(ProfilesManager.AWAY_PROFILE_PREF_STRING);
+            if (pref == null) {
+                return;
+            }
+
+            List<SettingsProfile> profiles = ProfilesManager.getInstance().getProfiles();
+            CharSequence[] entries = new CharSequence[profiles.size() + 1];
+            CharSequence[] values = new CharSequence[profiles.size() + 1];
+            entries[0] = getString(R.string.away_profile_none);
+            values[0] = "";
+            for (int i = 0; i < profiles.size(); i++) {
+                entries[i + 1] = profiles.get(i).getName();
+                values[i + 1] = profiles.get(i).getUuid().toString();
+            }
+            pref.setEntries(entries);
+            pref.setEntryValues(values);
+
+            // A deleted profile goes back to None
+            if (pref.findIndexOfValue(pref.getValue()) < 0) {
+                pref.setValue("");
+            }
+        }
+
         public void initializePreferences() {
             addPreferencesFromResource(R.xml.preferences);
             PreferenceScreen screen = getPreferenceScreen();
+            populateAwayProfilePreference();
 
             AppCompatActivity activity = (AppCompatActivity) requireActivity();
             PackageManager pm = activity.getPackageManager();

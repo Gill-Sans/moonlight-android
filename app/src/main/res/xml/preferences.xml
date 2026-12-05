@@ -521,6 +521,12 @@
             android:summary="@string/summary_checkbox_prefer_manual_address_away"
             android:title="@string/title_checkbox_prefer_manual_address_away"
             app:iconSpaceReserved="false" />
+        <ListPreference
+            android:defaultValue=""
+            android:key="list_away_profile"
+            android:title="@string/title_away_profile"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory
