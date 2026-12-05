@@ -93,6 +93,22 @@ android {
         }
     }
 
+    // Release signing key: ~/.android/artemis-gill-keystore.properties locally, or the file
+    // named by ARTEMIS_GILL_SIGNING (CI writes it from repo secrets). Without it, release is unsigned.
+    def signingProps = file(System.getenv("ARTEMIS_GILL_SIGNING") ?: "${System.getProperty('user.home')}/.android/artemis-gill-keystore.properties")
+    signingConfigs {
+        if (signingProps.exists()) {
+            release {
+                def p = new Properties()
+                signingProps.withInputStream { p.load(it) }
+                storeFile file(p.storeFile)
+                storePassword p.storePassword
+                keyAlias p.keyAlias
+                keyPassword p.keyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix ".gilldebug"
@@ -138,6 +154,9 @@ android {
             resValue "string", "app_label", "Artemis Gill"
             resValue "string", "app_label_root", "Artemis Gill (Root)"
             resValue "string", "app_label_game", "Artemis Gill (Game)"
+            if (signingProps.exists()) {
+                signingConfig signingConfigs.release
+            }
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

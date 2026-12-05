@@ -9,6 +9,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.ARTEMIS_GILL_KEYSTORE_B64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ARTEMIS_GILL_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,12 +24,30 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APKs
+      - name: Build and test debug APKs
         run: ./gradlew --no-daemon assembleNonRoot_gameDebug testNonRoot_gameDebugUnitTest
 
-      # shortcut: debug-signed with the runner's throwaway key, so each CI APK needs an uninstall
-      # before installing over a previous one. Add a release keystore as repo secrets to fix that.
+      # Debug APKs are signed with the runner's throwaway key: fine for checking a build, but each
+      # one needs an uninstall before installing over another. Install the signed release instead.
       - uses: actions/upload-artifact@v4
         with:
           name: artemis-gill-arm64-debug
           path: app/build/outputs/apk/nonRoot_game/debug/*arm64-v8a*.apk
+
+      - name: Set up release signing
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=artemis-gill\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/release.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/signing.properties"
+          echo "ARTEMIS_GILL_SIGNING=$RUNNER_TEMP/signing.properties" >> "$GITHUB_ENV"
+
+      - name: Build signed release APKs
+        if: env.KEYSTORE_B64 != ''
+        run: ./gradlew --no-daemon assembleNonRoot_gameRelease
+
+      - uses: actions/upload-artifact@v4
+        if: env.KEYSTORE_B64 != ''
+        with:
+          name: artemis-gill-arm64-release
+          path: app/build/outputs/apk/nonRoot_game/release/*arm64-v8a*.apk
