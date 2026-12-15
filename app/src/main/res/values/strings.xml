@@ -303,6 +303,8 @@
     <string name="toast_away_profile_used">Away from home: using profile %1$s</string>
 
     <string name="category_advanced_settings">Advanced Settings</string>
+    <string name="title_remote_tuning">Remote tuning</string>
+    <string name="summary_remote_tuning">While streaming, take setting changes from the host PC and send it stream stats (port 47900). Off when not testing.</string>
     <string name="title_unlock_fps">Unlock all possible frame rates</string>
     <string name="summary_unlock_fps">Streaming at 90 or 120 FPS may reduce latency on high-end devices but can cause lag or instability on devices that can\'t support it</string>
     <string name="title_checkbox_reduce_refresh_rate">Allow refresh rate reduction</string>
