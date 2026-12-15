@@ -371,12 +371,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     // Remote tuning: the host PC sends setting changes and gets stream stats back. A change is
-    // applied by restarting this activity: Game is singleTask, so starting a copy of its intent
-    // would only reach onNewIntent, while recreate() runs a full stop and a fresh start.
-    // The stream is stopped first and the restart waits until Sunshine is done with the old one.
-    // Sunshine resets the display 3 to 4 s after a disconnect and that takes up to 2.5 s; restarts
-    // at 0.3 s and 3 s collided with it and stalled, while every later reconnect worked.
-    private static final int REMOTE_TUNING_RESTART_DELAY_MS = 8000;
+    // applied by stopping the stream and starting a fresh Game (restartForTuning). The restart
+    // comes well before Sunshine resets the display, 3 s after a disconnect, so the host
+    // doesn't switch displays back and forth.
+    private static final int REMOTE_TUNING_RESTART_DELAY_MS = 1000;
 
     private void startRemoteTuning() {
         stopRemoteTuning();
@@ -386,13 +384,24 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             displayedFailureDialog = true;
             stopConnection();
             // Not timerHandler: connectionTerminated clears it, which would drop the restart
-            getWindow().getDecorView().postDelayed(() -> {
-                if (!isFinishing() && !isDestroyed()) {
-                    recreate();
-                }
-            }, REMOTE_TUNING_RESTART_DELAY_MS);
+            getWindow().getDecorView().postDelayed(this::restartForTuning, REMOTE_TUNING_RESTART_DELAY_MS);
         }, decoderRenderer::getTuningStats);
         remoteTuning.start();
+    }
+
+    // Not recreate(): Game is noHistory, and the system finished the recreated instance, so the
+    // user was dropped to the app list while its connection kept starting, and resuming from
+    // there launched a second one. Starting a copy while this one is alive would only reach
+    // onNewIntent (singleTask), so finish first, then start the copy.
+    private void restartForTuning() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        // The new instance applies the Away profile again; this one must not clear it on destroy
+        awayProfileApplied = false;
+        Intent again = new Intent(getIntent());
+        finish();
+        startActivity(again);
     }
 
     // Tells the host about each connection step, a failed start or a dropped stream, which it can't see otherwise
@@ -1803,7 +1812,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (awayProfileApplied) {
             ProfilesManager.getInstance().clearSessionProfile();
         }
-        instance = null;
+        // A tuning restart starts the next Game before this one is destroyed
+        if (instance == this) {
+            instance = null;
+        }
         timerHandler.removeCallbacksAndMessages(null);
         stopBackgroundPing();
         stopRemoteTuning();
