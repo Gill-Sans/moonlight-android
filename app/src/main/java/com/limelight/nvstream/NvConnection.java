@@ -49,6 +49,10 @@ public class NvConnection {
     private String uniqueId;
     private ConnectionContext context;
     private static Semaphore connectionAllowed = new Semaphore(1);
+    // Guarded by MoonBridge.class. stop() can now come while start() is still running (Game
+    // stops a connection that is still starting), so it must only give back a permit we took.
+    private boolean stopped;
+    private boolean holdsPermit;
     private final boolean isMonkey;
     private final Context appContext;
 
@@ -95,13 +99,21 @@ public class NvConnection {
 
         // Moonlight-core is not thread-safe with respect to connection start and stop, so
         // we must not invoke that functionality in parallel.
+        boolean release;
         synchronized (MoonBridge.class) {
-            MoonBridge.stopConnection();
-            MoonBridge.cleanupBridge();
+            stopped = true;
+            release = holdsPermit;
+            holdsPermit = false;
+            if (release) {
+                MoonBridge.stopConnection();
+                MoonBridge.cleanupBridge();
+            }
         }
 
         // Now a pending connection can be processed
-        connectionAllowed.release();
+        if (release) {
+            connectionAllowed.release();
+        }
     }
 
     private InetAddress resolveServerAddress() throws IOException {
@@ -455,6 +467,12 @@ public class NvConnection {
                 // Moonlight-core is not thread-safe with respect to connection start and stop, so
                 // we must not invoke that functionality in parallel.
                 synchronized (MoonBridge.class) {
+                    if (stopped) {
+                        // Stopped while we were launching or waiting for the previous connection
+                        connectionAllowed.release();
+                        return;
+                    }
+                    holdsPermit = true;
                     MoonBridge.setupBridge(videoDecoderRenderer, audioRenderer, connectionListener);
                     int ret = MoonBridge.startConnection(context.serverAddress.address,
                             context.serverAppVersion, context.serverGfeVersion, context.rtspSessionUrl,
@@ -473,6 +491,7 @@ public class NvConnection {
                         // LiStartConnection() failed, so the caller is not expected
                         // to stop the connection themselves. We need to release their
                         // semaphore count for them.
+                        holdsPermit = false;
                         connectionAllowed.release();
                         return;
                     }

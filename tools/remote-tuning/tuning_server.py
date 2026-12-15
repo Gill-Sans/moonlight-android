@@ -48,6 +48,8 @@ def summary_ack(d):
 
 
 def summary_stats(d):
+    if "event" in d:
+        return "EVENT %s code=%s" % (d["event"], d.get("code"))
     keys = ("rxFps", "renderFps", "netDropPct", "decodeMs", "rttMs", "bandwidthKBps")
     return "stats " + " ".join("%s=%s" % (k, d[k]) for k in keys if k in d)
 

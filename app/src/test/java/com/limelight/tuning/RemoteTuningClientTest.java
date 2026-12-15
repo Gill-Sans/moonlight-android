@@ -218,4 +218,21 @@ public class RemoteTuningClientTest {
         assertFalse(ack.getBoolean("ok"));
         assertTrue(ack.getJSONObject("rejected").has("remote_test_key"));
     }
+
+    @Test
+    public void eventPostedJustBeforeStopStillArrives() throws Exception {
+        client = newClient();
+        client.postEvent("ignored before start", 1);
+        client.start();
+        client.postEvent("terminated", -100);
+        client.stop();
+        client.postEvent("ignored after stop", 2);
+        waitFor(() -> stats.stream().anyMatch(s -> s.contains("\"event\"")));
+        settle();
+        long events = stats.stream().filter(s -> s.contains("\"event\"")).count();
+        assertEquals(1, events);
+        JSONObject e = new JSONObject(stats.stream().filter(s -> s.contains("\"event\"")).findFirst().get());
+        assertEquals("terminated", e.getString("event"));
+        assertEquals(-100, e.getInt("code"));
+    }
 }

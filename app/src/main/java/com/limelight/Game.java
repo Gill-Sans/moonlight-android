@@ -372,14 +372,32 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     // Remote tuning: the host PC sends setting changes and gets stream stats back. A change is
     // applied by restarting this activity: Game is singleTask, so starting a copy of its intent
     // would only reach onNewIntent, while recreate() runs a full stop and a fresh start.
+    // The stream is stopped first and the restart waits a few seconds: relaunching 0.3 s after
+    // the disconnect reached Sunshine mid-teardown and the new stream never got video.
+    private static final int REMOTE_TUNING_RESTART_DELAY_MS = 3000;
+
     private void startRemoteTuning() {
         stopRemoteTuning();
         decoderRenderer.setStatsWanted(true);
         remoteTuning = new RemoteTuningClient(this, host, rev -> {
             Toast.makeText(Game.this, R.string.remote_tuning_restarting, Toast.LENGTH_SHORT).show();
-            recreate();
+            displayedFailureDialog = true;
+            stopConnection();
+            // Not timerHandler: connectionTerminated clears it, which would drop the restart
+            getWindow().getDecorView().postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    recreate();
+                }
+            }, REMOTE_TUNING_RESTART_DELAY_MS);
         }, decoderRenderer::getTuningStats);
         remoteTuning.start();
+    }
+
+    // Tells the host about a failed start or a dropped stream, which it can't see otherwise
+    private void postTuningEvent(String event, int code) {
+        if (remoteTuning != null) {
+            remoteTuning.postEvent(event, code);
+        }
     }
 
     private void stopRemoteTuning() {
@@ -935,7 +953,13 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 // Der Decoder erhält die jeweils aktive Oberfläche vom Container
                 decoderRenderer.setRenderTarget(streamContainer.getSurface());
 
-                // Starten Sie die NvConnection
+                // From here, leaving must stop the connection even before it is up: a start that
+                // was never stopped kept its lock and every later stream hung at "Starting".
+                connecting = true;
+                if (prefConfig.remoteTuning) {
+                    // Started before the stream is up, so a change that keeps it from starting can be undone
+                    startRemoteTuning();
+                }
                 conn.start(new AndroidAudioRenderer(Game.this, prefConfig.playHostAudio),
                         decoderRenderer, Game.this);
             }
@@ -3599,6 +3623,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     spinner = null;
                 }
 
+                postTuningEvent("failed: " + stage, errorCode);
                 if (!displayedFailureDialog) {
                     displayedFailureDialog = true;
                     LimeLog.severe(stage + " failed: " + errorCode);
@@ -3666,6 +3691,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                postTuningEvent("terminated", errorCode);
+
                 // Let the display go to sleep now
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -3819,10 +3846,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
                 if (prefConfig.preventPacketLoss) {
                     startBackgroundPing();
-                }
-
-                if (prefConfig.remoteTuning) {
-                    startRemoteTuning();
                 }
             }
         });

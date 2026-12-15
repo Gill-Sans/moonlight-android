@@ -86,6 +86,16 @@ public class RemoteTuningClient {
         }
     }
 
+    /** Sends an event (a failed start, a dropped stream) to the host's stats log. Any thread. */
+    public synchronized void postEvent(String event, int code) {
+        if (executor == null || executor.isShutdown()) {
+            return;
+        }
+        long t = System.currentTimeMillis();
+        executor.execute(guarded(() -> post("stats", new JSONObject()
+                .put("t", t).put("event", event).put("code", code).put("rev", lastRev()))));
+    }
+
     private interface Task { void run() throws Exception; }
 
     private Runnable guarded(Task r) {
