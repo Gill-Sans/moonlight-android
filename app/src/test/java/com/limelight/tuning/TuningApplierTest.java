@@ -200,4 +200,15 @@ public class TuningApplierTest {
         assertEquals("A", s.getString("activeProfile"));
         assertEquals("A", s.getString("effectiveProfile"));
     }
+
+    @Test
+    public void wrongTypeThatBreaksLoadingIsRolledBack() throws Exception {
+        prefs.edit().putString("list_fps", "60").commit();
+        // list_resolution is read with getString, so an int stored for it would crash every stream start
+        TuningApplier.ApplyResult r = apply("{\"global\": {\"list_fps\": \"90\", \"list_resolution\": 1080}}");
+        assertFalse(r.changed);
+        assertTrue(r.error, r.error.startsWith("rolled back"));
+        assertEquals("60", prefs.getString("list_fps", null));
+        assertFalse(prefs.contains("list_resolution"));
+    }
 }

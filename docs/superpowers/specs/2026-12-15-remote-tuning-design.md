@@ -84,7 +84,7 @@ In `MediaCodecDecoderRenderer`, the once-per-second stats block is gated on `pre
 
 ### Game integration
 - After the connection starts, if `prefConfig.remoteTuning` is on, call `decoderRenderer.setStatsWanted(true)` and create and start a `RemoteTuningClient(this, host, ...)` with `decoderRenderer::getTuningStats`. Stop it when the stream stops or the activity is destroyed.
-- `onTuningApplied`: show a short toast ("Remote tuning: new settings, restarting stream"), then restart: finish this Game and start a copy of its intent. The new Game starts only after the old connection has stopped (wait for the old activity's teardown, with a short delay as a fallback). The intent keeps `EXTRA_AWAY_FROM_HOME`, so the Away profile still applies.
+- `onTuningApplied`: show a short toast ("Remote tuning: new settings, restarting stream"), then call `recreate()`. Game is `singleTask`, so starting a copy of its intent would only reach `onNewIntent`. `recreate()` runs the normal stop (onStop stops the connection) and a fresh `onCreate`, which re-reads the settings and re-applies the Away profile from the intent. moonlight-common-c already keeps a new connection from starting while the old one is stopping.
 
 ## PC side
 

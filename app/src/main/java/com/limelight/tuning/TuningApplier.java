@@ -7,6 +7,7 @@ import android.os.Build;
 import androidx.preference.PreferenceManager;
 
 import com.limelight.BuildConfig;
+import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.profiles.ProfilesManager;
 import com.limelight.profiles.SettingsProfile;
 
@@ -64,18 +65,20 @@ public class TuningApplier {
     /** Main thread only. Never throws: failures end up in the result. */
     public static ApplyResult apply(Context ctx, JSONObject config) {
         ApplyResult r = new ApplyResult();
+        ProfilesManager pm = ProfilesManager.getInstance();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(ctx);
+        JSONObject before = null;
         try {
-            ProfilesManager pm = ProfilesManager.getInstance();
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(ctx);
             File backup = new File(ctx.getFilesDir(), BACKUP_FILE);
             boolean restore = config.optBoolean("restore", false);
+            before = backupJson(prefs, pm);
 
             if (!backup.exists() && (restore || config.has("global") || config.has("profiles")
                     || config.has("activeProfile"))) {
-                writeBackup(backup, prefs, pm);
+                writeFile(backup, before);
             }
             if (restore) {
-                restore(ctx, backup, prefs, pm);
+                restoreFrom(new JSONObject(readFile(backup)), prefs, pm);
                 r.restoredBackup = true;
                 r.applied.add("restore");
             }
@@ -92,8 +95,21 @@ public class TuningApplier {
                 applyActive(pm, config.optString("activeProfile", ""), r);
             }
             pm.save(ctx);
+            // A value of the wrong type would crash every stream start, so check the settings still load
+            PreferenceConfiguration.readPreferences(ctx);
         } catch (Throwable t) {
             r.error = String.valueOf(t);
+            if (before != null) {
+                try {
+                    restoreFrom(before, prefs, pm);
+                    pm.save(ctx);
+                    r.applied.clear();
+                    r.restoredBackup = false;
+                    r.error = "rolled back: " + t;
+                } catch (Throwable t2) {
+                    r.error += "; rollback failed: " + t2;
+                }
+            }
         }
         r.changed = !r.applied.isEmpty();
         r.ok = r.error == null && r.rejected.isEmpty();
@@ -117,8 +133,8 @@ public class TuningApplier {
             o.put("profiles", profilesJson(pm));
             o.put("activeProfile", active == null ? JSONObject.NULL : active.getName());
             o.put("awayProfileId", prefs.getString(ProfilesManager.AWAY_PROFILE_PREF_STRING, ""));
-            // ProfilesManager keeps the session (Away) profile private, so this is the stored active one
-            o.put("effectiveProfile", active == null ? JSONObject.NULL : active.getName());
+            SettingsProfile effective = pm.getEffective();
+            o.put("effectiveProfile", effective == null ? JSONObject.NULL : effective.getName());
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -311,7 +327,7 @@ public class TuningApplier {
 
     // ---- backup / restore ----
 
-    private static void writeBackup(File file, SharedPreferences prefs, ProfilesManager pm) throws Exception {
+    private static JSONObject backupJson(SharedPreferences prefs, ProfilesManager pm) throws JSONException {
         JSONObject p = new JSONObject();
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
             Object v = e.getValue();
@@ -319,15 +335,16 @@ public class TuningApplier {
                     : v instanceof Float ? "float" : v instanceof Set ? "set" : "string";
             p.put(e.getKey(), new JSONObject().put("t", t).put("v", toJson(v)));
         }
-        JSONObject b = new JSONObject().put("prefs", p).put("profiles", profilesJson(pm));
+        return new JSONObject().put("prefs", p).put("profiles", profilesJson(pm));
+    }
+
+    private static void writeFile(File file, JSONObject b) throws IOException {
         try (FileOutputStream out = new FileOutputStream(file)) {
             out.write(b.toString().getBytes(StandardCharsets.UTF_8));
         }
     }
 
-    private static void restore(Context ctx, File file, SharedPreferences prefs, ProfilesManager pm)
-            throws Exception {
-        JSONObject b = new JSONObject(readFile(file));
+    private static void restoreFrom(JSONObject b, SharedPreferences prefs, ProfilesManager pm) throws Exception {
         JSONObject p = b.getJSONObject("prefs");
         SharedPreferences.Editor ed = prefs.edit().clear();
         for (Iterator<String> it = p.keys(); it.hasNext(); ) {

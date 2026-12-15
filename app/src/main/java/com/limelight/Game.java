@@ -41,6 +41,7 @@ import com.limelight.preferences.GlPreferences;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.profiles.ProfilesManager;
 import com.limelight.profiles.SettingsProfile;
+import com.limelight.tuning.RemoteTuningClient;
 import com.limelight.ui.ExternalControllerView;
 import com.limelight.ui.GameGestures;
 import com.limelight.ui.StreamContainer;
@@ -339,6 +340,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     // instead of competing with input and drawing on the UI thread
     private HandlerThread pingThread;
     private Handler pingHandler;
+    private RemoteTuningClient remoteTuning;
 
     private final Runnable backgroundPing = () -> {
         Handler handler = pingHandler;
@@ -364,6 +366,26 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (pingThread != null) {
             pingThread.quitSafely();
             pingThread = null;
+        }
+    }
+
+    // Remote tuning: the host PC sends setting changes and gets stream stats back. A change is
+    // applied by restarting this activity: Game is singleTask, so starting a copy of its intent
+    // would only reach onNewIntent, while recreate() runs a full stop and a fresh start.
+    private void startRemoteTuning() {
+        stopRemoteTuning();
+        decoderRenderer.setStatsWanted(true);
+        remoteTuning = new RemoteTuningClient(this, host, rev -> {
+            Toast.makeText(Game.this, R.string.remote_tuning_restarting, Toast.LENGTH_SHORT).show();
+            recreate();
+        }, decoderRenderer::getTuningStats);
+        remoteTuning.start();
+    }
+
+    private void stopRemoteTuning() {
+        if (remoteTuning != null) {
+            remoteTuning.stop();
+            remoteTuning = null;
         }
     }
 
@@ -1757,6 +1779,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         instance = null;
         timerHandler.removeCallbacksAndMessages(null);
         stopBackgroundPing();
+        stopRemoteTuning();
 
         if (prefConfig.enableFullExDisplay) handleDisplayRemoved();
 
@@ -3528,6 +3551,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (connecting || connected) {
             connecting = connected = false;
             updatePipAutoEnter();
+            stopRemoteTuning();
 
             controllerHandler.stop();
 
@@ -3795,6 +3819,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
                 if (prefConfig.preventPacketLoss) {
                     startBackgroundPing();
+                }
+
+                if (prefConfig.remoteTuning) {
+                    startRemoteTuning();
                 }
             }
         });

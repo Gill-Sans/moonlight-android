@@ -202,7 +202,7 @@ public class ProfilesManager {
     }
 
     // The profile whose options apply right now: the session's Away profile, else the active one
-    private SettingsProfile getEffective() {
+    public SettingsProfile getEffective() {
         UUID session = sessionProfileId;
         if (session != null) {
             SettingsProfile profile = profiles.get(session);
