@@ -11,8 +11,8 @@ android {
         minSdk 21
         targetSdk 34
 
-        versionName "20.2.6-gill.3"
-        versionCode = 59
+        versionName "0.4.0"
+        versionCode = 60
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
         ndk.debugSymbolLevel = 'FULL'
@@ -112,9 +112,9 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".gilldebug"
-            resValue "string", "app_label", "Artemis Gill Debug"
-            resValue "string", "app_label_root", "Artemis Gill Debug (Root)"
-            resValue "string", "app_label_game", "Artemis Gill Debug (Game)"
+            resValue "string", "app_label", "Selene Debug"
+            resValue "string", "app_label_root", "Selene Debug (Root)"
+            resValue "string", "app_label_game", "Selene Debug (Game)"
 
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
@@ -151,9 +151,9 @@ android {
             //
             // TL;DR: Leave the following line alone!
             applicationIdSuffix ".gill"
-            resValue "string", "app_label", "Artemis Gill"
-            resValue "string", "app_label_root", "Artemis Gill (Root)"
-            resValue "string", "app_label_game", "Artemis Gill (Game)"
+            resValue "string", "app_label", "Selene"
+            resValue "string", "app_label_root", "Selene (Root)"
+            resValue "string", "app_label_game", "Selene (Game)"
             if (signingProps.exists()) {
                 signingConfig signingConfigs.release
             }

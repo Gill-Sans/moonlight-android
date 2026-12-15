@@ -340,7 +340,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     // instead of competing with input and drawing on the UI thread
     private HandlerThread pingThread;
     private Handler pingHandler;
-    private RemoteTuningClient remoteTuning;
+    // volatile: the connection thread reports its stages through it
+    private volatile RemoteTuningClient remoteTuning;
 
     private final Runnable backgroundPing = () -> {
         Handler handler = pingHandler;
@@ -372,9 +373,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     // Remote tuning: the host PC sends setting changes and gets stream stats back. A change is
     // applied by restarting this activity: Game is singleTask, so starting a copy of its intent
     // would only reach onNewIntent, while recreate() runs a full stop and a fresh start.
-    // The stream is stopped first and the restart waits a few seconds: relaunching 0.3 s after
-    // the disconnect reached Sunshine mid-teardown and the new stream never got video.
-    private static final int REMOTE_TUNING_RESTART_DELAY_MS = 3000;
+    // The stream is stopped first and the restart waits until Sunshine is done with the old one.
+    // Sunshine resets the display 3 to 4 s after a disconnect and that takes up to 2.5 s; restarts
+    // at 0.3 s and 3 s collided with it and stalled, while every later reconnect worked.
+    private static final int REMOTE_TUNING_RESTART_DELAY_MS = 8000;
 
     private void startRemoteTuning() {
         stopRemoteTuning();
@@ -393,10 +395,11 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         remoteTuning.start();
     }
 
-    // Tells the host about a failed start or a dropped stream, which it can't see otherwise
+    // Tells the host about each connection step, a failed start or a dropped stream, which it can't see otherwise
     private void postTuningEvent(String event, int code) {
-        if (remoteTuning != null) {
-            remoteTuning.postEvent(event, code);
+        RemoteTuningClient rt = remoteTuning;
+        if (rt != null) {
+            rt.postEvent(event, code);
         }
     }
 
@@ -3557,6 +3560,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     @Override
     public void stageStarting(final String stage) {
+        postTuningEvent("starting: " + stage, 0);
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -3569,6 +3573,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     @Override
     public void stageComplete(String stage) {
+        postTuningEvent("done: " + stage, 0);
     }
 
     private void stopConnection() {
